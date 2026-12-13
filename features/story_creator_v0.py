@@ -8,8 +8,11 @@ import utilities.prompt_templates as pt
 
 
 class StoryCreator:
-    def __init__(self, progress, prompt_overrides=None):
+    def __init__(self, progress, base_url='https://api.openai.com/v1',
+                 strong_model='gpt-5.4', prompt_overrides=None):
         self.progress = progress
+        self.base_url = base_url
+        self.strong_model = strong_model
         self.prompt_overrides = prompt_overrides or {}
 
     def process_outline(self, title, paragraphs, chatgpt_model, api_key):
@@ -53,10 +56,10 @@ class StoryCreator:
     def process_summary(self, title, summary, chatgpt_model, api_key):
         self.progress.start(total=51)
 
-        enhanced_summary = self.write_text(title, [summary], 'gpt-5.4', api_key, self.progress.get_total(), 'summary')
+        enhanced_summary = self.write_text(title, [summary], self.strong_model, api_key, self.progress.get_total(), 'summary')
         self.progress.inc_current()
 
-        parts_of_summary = self.write_text(title, [enhanced_summary], 'gpt-5.4', api_key, self.progress.get_total(), 'detailed summary')
+        parts_of_summary = self.write_text(title, [enhanced_summary], self.strong_model, api_key, self.progress.get_total(), 'detailed summary')
         self.progress.inc_current()
 
         # Split the string at each "Chapter X"
@@ -121,7 +124,7 @@ class StoryCreator:
         elif prompt_level == 'expanded parts':
             instruction = summary_tpl[3].format(title=title, section1=prompt[0], section2=prompt[1])
 
-        url = 'https://api.openai.com/v1/chat/completions'
+        url = self.base_url.rstrip('/') + '/chat/completions'
         headers = {
             'Authorization': 'Bearer ' + api_key,  # Added space after 'Bearer'
             'Content-Type': 'application/json'

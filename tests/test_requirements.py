@@ -37,10 +37,12 @@ def test_required_packages_present():
         assert required in pkgs, f'missing required package: {required}'
 
 
-def test_postgres_driver_is_not_declared():
-    """JawsDB Maria uses MySQL/MariaDB; psycopg2 must not sneak back in."""
-    joined = '\n'.join(_read_requirements('requirements.txt')).lower()
-    assert 'psycopg2' not in joined
+def test_postgres_driver_is_declared():
+    """Replit PostgreSQL requires psycopg2-binary as the SQLAlchemy driver."""
+    pkgs = {REQ_LINE.match(line).group(1).lower()
+            for line in _read_requirements('requirements.txt')
+            if REQ_LINE.match(line)}
+    assert 'psycopg2-binary' in pkgs, 'missing psycopg2-binary for PostgreSQL'
 
 
 def test_dev_requirements_include_pytest():

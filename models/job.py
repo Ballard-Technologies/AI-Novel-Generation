@@ -56,6 +56,10 @@ class Job(db.Model):
     # OpenAI API key for this run. Not encrypted at rest today; see the
     # follow-up "encrypted api_key column" task.
     api_key = db.Column(db.Text, nullable=False)
+    # Provider name (e.g. 'openai', 'xai') and matching base URL stored so
+    # the worker can route to the correct API without recalculating.
+    provider = db.Column(db.String(32), nullable=True, default='openai')
+    base_url = db.Column(db.String(255), nullable=True)
     prompt_overrides_json = db.Column(
         db.Text().with_variant(LONGTEXT, 'mysql'), nullable=True,
     )

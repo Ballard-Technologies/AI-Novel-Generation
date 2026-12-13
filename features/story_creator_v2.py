@@ -12,10 +12,14 @@ from features.progress_store import JobCancelled
 from utilities.text_utilities import TextUtilities as tu
 
 class StoryCreator:
-    def __init__(self, progress, api_key, testing=False, prompt_overrides=None):
+    def __init__(self, progress, api_key, testing=False,
+                 base_url='https://api.openai.com/v1',
+                 strong_model='gpt-5.4', prompt_overrides=None):
         self.progress = progress
         self.api_key = api_key
         self.testing = testing
+        self.base_url = base_url
+        self.strong_model = strong_model
         self.prompt_overrides = prompt_overrides or {}
 
         self.TESTING_CHAP_DELIM = "[CHAPTER_DELIM]"
@@ -64,7 +68,7 @@ class StoryCreator:
             return
 
     def process_summary(self, title, summary, chatgpt_model):
-        strong_chatgpt_model = 'gpt-5.4'
+        strong_chatgpt_model = self.strong_model
 
         self.progress.start(total=100)
 
@@ -188,7 +192,7 @@ class StoryCreator:
         template = pt.resolve_template('summary_template_v0030', self.prompt_overrides)
         instruction = template[prompt_type].format(**temp_prompt_vars)
 
-        url = 'https://api.openai.com/v1/chat/completions'
+        url = self.base_url.rstrip('/') + '/chat/completions'
         headers = {
             'Authorization': 'Bearer ' + self.api_key,  # Added space after 'Bearer'
             'Content-Type': 'application/json'
