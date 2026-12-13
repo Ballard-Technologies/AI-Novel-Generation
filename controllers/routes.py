@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 
 from controllers.auth import register_rate_limits
 from features import job_queue
+from features.providers import PROVIDER_CONFIG, DEFAULT_PROVIDER, get_base_url
 from features.tasks import run_story_creator
 from models import db
 from models.job import (ACTIVE_STATUSES, Job, STATUS_CANCELLED,
@@ -68,6 +69,17 @@ def configure_routes(app, csrf=None, limiter=None):
     def index():
         return send_from_directory('.', 'index.html')
 
+    @app.route('/api/providers')
+    def api_providers():
+        """Return provider config so the frontend can build the model dropdown."""
+        result = {}
+        for key, cfg in PROVIDER_CONFIG.items():
+            result[key] = {
+                'label': cfg['label'],
+                'models': cfg['models'],
+            }
+        return jsonify(result)
+
     @app.route('/api/me')
     def api_me():
         if current_user.is_authenticated:
@@ -82,6 +94,10 @@ def configure_routes(app, csrf=None, limiter=None):
         chatgpt_model = data.get('bulk_model') or ''
         version = data.get('version') or 'v2'
         summary = data.get('summary')
+        provider = data.get('provider') or DEFAULT_PROVIDER
+        if provider not in PROVIDER_CONFIG:
+            provider = DEFAULT_PROVIDER
+        job_base_url = get_base_url(provider)
 
         if not title:
             return jsonify({'error': 'Title is required.'}), 400
@@ -124,6 +140,8 @@ def configure_routes(app, csrf=None, limiter=None):
             title=title[:TITLE_MAX_LENGTH],
             summary=summary,
             api_key=api_key,
+            provider=provider,
+            base_url=job_base_url,
         )
         job.prompt_overrides = prompt_overrides
         # Anonymous jobs are gated on a fresh heartbeat; seed it at
@@ -299,6 +317,7 @@ def configure_routes(app, csrf=None, limiter=None):
         csrf.exempt(create_job)
         csrf.exempt(cancel_job)
         csrf.exempt(api_me)
+        csrf.exempt(api_providers)
         csrf.exempt(api_prompt_settings_get)
         csrf.exempt(api_prompt_settings_save)
         csrf.exempt(api_prompt_settings_reset)

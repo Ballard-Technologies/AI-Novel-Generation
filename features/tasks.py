@@ -31,6 +31,7 @@ def run_story_creator(job_id):
     # this module.
     from app import app as flask_app
     from features.progress_store import JobCancelled, JobProgressStore
+    from features.providers import DEFAULT_BASE_URL, get_strong_model
     from features.story_creator_v0 import StoryCreator as SC0
     from features.story_creator_v1 import StoryCreator as SC1
     from features.story_creator_v2 import StoryCreator as SC2
@@ -62,21 +63,29 @@ def run_story_creator(job_id):
         summary = job.summary
         prompt_overrides = job.prompt_overrides
         testing = flask_app.config.get('TESTING', False)
+        # Resolve provider-specific routing values. Fall back to OpenAI
+        # defaults for rows created before multi-provider support was added.
+        provider = job.provider or 'openai'
+        base_url = job.base_url or DEFAULT_BASE_URL
+        strong_model = get_strong_model(provider)
         # Capture the pieces we need to persist a Novel row so we're not
         # holding a reference to the Job object across the long-running
         # process_summary call.
         user_id = job.user_id
 
         if version == 'v0':
-            story_creator = SC0(progress=progress,
+            story_creator = SC0(progress=progress, base_url=base_url,
+                                strong_model=strong_model,
                                 prompt_overrides=prompt_overrides)
         elif version == 'v1':
             story_creator = SC1(progress=progress, api_key=api_key,
-                                testing=testing,
+                                testing=testing, base_url=base_url,
+                                strong_model=strong_model,
                                 prompt_overrides=prompt_overrides)
         else:  # 'v2' and any future default
             story_creator = SC2(progress=progress, api_key=api_key,
-                                testing=testing,
+                                testing=testing, base_url=base_url,
+                                strong_model=strong_model,
                                 prompt_overrides=prompt_overrides)
 
         try:

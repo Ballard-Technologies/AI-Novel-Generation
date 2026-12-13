@@ -43,6 +43,13 @@
 
         <div id="api-key" class="card-surface">
             <div class="field">
+                <label class="inputLabel" for="provider-select">Provider</label>
+                <select id="provider-select" name="provider-select">
+                    <option value="openai">OpenAI</option>
+                    <option value="xai">xAI / Grok</option>
+                </select>
+            </div>
+            <div class="field">
                 <label class="inputLabel" for="api-key-input">API Key</label>
                 <input type="password" id="api-key-input" name="api-key-input" placeholder="sk-...">
                 <div class="error" id="api-key-error"></div>

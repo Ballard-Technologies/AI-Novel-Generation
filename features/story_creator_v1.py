@@ -10,10 +10,14 @@ from features.progress_store import JobCancelled
 from utilities.text_utilities import TextUtilities as tu
 
 class StoryCreator:
-    def __init__(self, progress, api_key, testing=False, prompt_overrides=None):
+    def __init__(self, progress, api_key, testing=False,
+                 base_url='https://api.openai.com/v1',
+                 strong_model='gpt-5.4', prompt_overrides=None):
         self.progress = progress
         self.api_key = api_key
         self.testing = testing
+        self.base_url = base_url
+        self.strong_model = strong_model
         self.prompt_overrides = prompt_overrides or {}
 
         self.TESTING_CHAP_DELIM = "[CHAPTER_DELIM]"
@@ -84,16 +88,16 @@ class StoryCreator:
         # Continue with generation if example novel is not found or not in testing mode
         create_summary_type = 'create_summary' if summary != '' else 'create_summary_from_scratch'
 
-        prompt_vars['summary'] = self.write_text(prompt_vars, 'gpt-5.4', create_summary_type)
+        prompt_vars['summary'] = self.write_text(prompt_vars, self.strong_model, create_summary_type)
         self.progress.inc_current()
 
-        prompt_vars['author'] = self.write_text(prompt_vars, 'gpt-5.4', 'create_author')
+        prompt_vars['author'] = self.write_text(prompt_vars, self.strong_model, 'create_author')
         self.progress.inc_current()
 
-        prompt_vars['characters'] = self.write_text(prompt_vars, 'gpt-5.4', 'create_characters')
+        prompt_vars['characters'] = self.write_text(prompt_vars, self.strong_model, 'create_characters')
         self.progress.inc_current()
 
-        prompt_vars['themes_and_conflicts'] = self.write_text(prompt_vars, 'gpt-5.4', 'create_themes_and_conflicts')
+        prompt_vars['themes_and_conflicts'] = self.write_text(prompt_vars, self.strong_model, 'create_themes_and_conflicts')
         self.progress.inc_current()
 
         retry_count = 0
@@ -101,7 +105,7 @@ class StoryCreator:
         chapter_list = []
 
         while retry_count < max_retries:
-            chapters = self.write_text(prompt_vars, 'gpt-5.4', 'create_chapters')
+            chapters = self.write_text(prompt_vars, self.strong_model, 'create_chapters')
 
             self._append_meta(f'Chapters:\n{chapters}\n\n')
 
@@ -166,7 +170,7 @@ class StoryCreator:
         template = pt.resolve_template('summary_template_v0020', self.prompt_overrides)
         instruction = template[prompt_type].format(**temp_prompt_vars)
 
-        url = 'https://api.openai.com/v1/chat/completions'
+        url = self.base_url.rstrip('/') + '/chat/completions'
         headers = {
             'Authorization': 'Bearer ' + self.api_key,  # Added space after 'Bearer'
             'Content-Type': 'application/json'

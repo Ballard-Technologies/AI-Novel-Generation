@@ -86,12 +86,24 @@ function loadMyNovels() {
 
 $(document).ready(function () {
     loadCurrentUser();
+
+    // Load provider models first, then load the saved key for the default provider.
+    var initialProvider = $("#provider-select").val() || 'openai';
+    loadProviderModels(initialProvider);
     loadUserData();
+
+    // When the provider changes: repopulate the model dropdown and swap the
+    // stored API key so each provider remembers its own key independently.
+    $('#provider-select').change(function () {
+        var provider = $(this).val();
+        loadProviderModels(provider);
+        loadUserData();  // loads the key for the newly-selected provider
+    });
 
     $('#save-api-key-btn').click(function (e) {
         e.preventDefault();
 
-        testOpenAIKey().then(result => console.log(result));
+        testAPIKey().then(result => console.log(result));
 
         saveUserData();
     });
@@ -129,6 +141,7 @@ $(document).ready(function () {
         let formData = gatherFormData();
         formData['title'] = $('#novel-gen-title').val().trim();
         formData["api_key"] = $("#api-key-input").val();
+        formData["provider"] = $("#provider-select").val() || 'openai';
 
         // Capture the selected output style at submit time so it's used
         // by the subsequent PDF download regardless of later UI changes.
@@ -330,7 +343,15 @@ function gatherFormData() {
     return formData;
 }
 
+// Per-provider localStorage key prefix. Each provider stores its API key
+// independently so switching providers remembers the last key for each.
+function _providerStorageKey(provider) {
+    return 'apikey-' + (provider || 'openai');
+}
+
 function setLocalStorageItem(value) {
+    // Legacy single-key write kept for backwards-compat; new code uses
+    // the provider-scoped key via saveUserData().
     localStorage.setItem('key54-32579032', value);
 }
 
@@ -340,45 +361,111 @@ function getLocalStorageItem() {
 
 function saveUserData() {
     var userInput = $("#api-key-input").val();
-    setLocalStorageItem(userInput);
+    var provider = $("#provider-select").val() || 'openai';
+    try {
+        localStorage.setItem(_providerStorageKey(provider), userInput);
+    } catch (e) {}
 }
 
 function loadUserData() {
-    var userData = getLocalStorageItem();
-
-    if (userData) {
-        $("#api-key-input").val(userData);
+    var provider = $("#provider-select").val() || 'openai';
+    var perProviderKey = _providerStorageKey(provider);
+    var stored;
+    try { stored = localStorage.getItem(perProviderKey); } catch (e) {}
+    // Fall back to the legacy single key for OpenAI if no provider key exists.
+    if (!stored && provider === 'openai') {
+        try { stored = getLocalStorageItem(); } catch (e) {}
+    }
+    if (stored) {
+        $("#api-key-input").val(stored);
+    } else {
+        $("#api-key-input").val('');
     }
 }
 
-async function testOpenAIKey() {
+// Fetch provider config from the backend and populate the model dropdown.
+function loadProviderModels(provider) {
+    fetch('/api/providers', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+            if (!data || !data[provider]) return;
+            var models = data[provider].models;
+            var $select = $('#bulk-model');
+            $select.empty();
+            // Group models by their group label.
+            var groups = {};
+            models.forEach(function (m) {
+                if (!groups[m.group]) groups[m.group] = [];
+                groups[m.group].push(m);
+            });
+            Object.keys(groups).forEach(function (grpLabel) {
+                var $grp = $('<optgroup>').attr('label', grpLabel);
+                groups[grpLabel].forEach(function (m, idx) {
+                    var $opt = $('<option>').val(m.value).text(m.label);
+                    // Select the first smaller-group model as default, or
+                    // the second overall if groups are absent.
+                    if (grpLabel.toLowerCase().includes('smaller') && idx === 0) {
+                        $opt.prop('selected', true);
+                    }
+                    $grp.append($opt);
+                });
+                $select.append($grp);
+            });
+            // If nothing got selected (all models in one group), select the
+            // second item so the user doesn't always default to the priciest.
+            if ($select.val() === $select.find('option:first').val()
+                    && $select.find('option').length > 1) {
+                $select.find('option').eq(1).prop('selected', true);
+            }
+        })
+        .catch(function (err) { console.error('Failed to load provider models:', err); });
+}
+
+async function testAPIKey() {
     var apiKey = $("#api-key-input").val();
+    var provider = $("#provider-select").val() || 'openai';
 
-    const url = 'https://api.openai.com/v1/chat/completions';
+    // Fetch the provider config to get the correct base URL and a small
+    // test model (last in the list = smallest / cheapest).
+    let baseUrl = 'https://api.openai.com/v1';
+    let testModel = 'gpt-5.4-nano';
+    try {
+        const cfgResp = await fetch('/api/providers', { credentials: 'same-origin' });
+        if (cfgResp.ok) {
+            const cfg = await cfgResp.json();
+            if (cfg[provider]) {
+                const providerCfg = cfg[provider];
+                // Derive base URL from the first model's group info; we need the
+                // actual base URL from the backend. Re-fetch with a helper that
+                // returns it, or fall back to known values.
+                baseUrl = provider === 'xai'
+                    ? 'https://api.x.ai/v1'
+                    : 'https://api.openai.com/v1';
+                // Use the last (smallest) model for the test call.
+                const models = providerCfg.models;
+                if (models && models.length) {
+                    testModel = models[models.length - 1].value;
+                }
+            }
+        }
+    } catch (e) { /* fall through to defaults */ }
 
+    const url = baseUrl.replace(/\/$/, '') + '/chat/completions';
     const headers = {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
     };
-
     const body = JSON.stringify({
-        model: "gpt-5.4-nano",
+        model: testModel,
         messages: [
-            {
-                role: "system",
-                content: "You are a helpful assistant."
-            },
-            {
-                role: "user",
-                content: "Hello!"
-            }
+            { role: "system", content: "You are a helpful assistant." },
+            { role: "user", content: "Hello!" }
         ]
     });
 
     try {
         const response = await fetch(url, { method: 'POST', headers: headers, body: body });
         const data = await response.json();
-
         if (response.ok) {
             return { valid: true, message: 'API key is valid.', data: data };
         } else {
