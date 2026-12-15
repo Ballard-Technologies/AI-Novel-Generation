@@ -16,3 +16,5 @@ PyMySQL==1.1.2
 itsdangerous==2.2.0
 redis==7.4.0
 rq==2.8.0
+psycopg==3.3.3
+psycopg-binary==3.3.3
