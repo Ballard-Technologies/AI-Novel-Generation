@@ -37,10 +37,11 @@ def test_required_packages_present():
         assert required in pkgs, f'missing required package: {required}'
 
 
-def test_postgres_driver_is_not_declared():
-    """JawsDB Maria uses MySQL/MariaDB; psycopg2 must not sneak back in."""
+def test_postgres_driver_is_psycopg3():
+    """Postgres (Neon/Render) uses psycopg 3; psycopg2 must not sneak in."""
     joined = '\n'.join(_read_requirements('requirements.txt')).lower()
     assert 'psycopg2' not in joined
+    assert 'psycopg-binary' in joined
 
 
 def test_dev_requirements_include_pytest():

@@ -36,7 +36,7 @@ app.config['SECRET_KEY'] = secret_key
 
 #  Database URL resolution:
 #   1. JAWSDB_MARIA_URL  - set by the Heroku JawsDB Maria add-on.
-#   2. DATABASE_URL      - generic override for local dev or other hosts.
+#   2. DATABASE_URL      - generic override (Postgres on Render/Neon, local dev).
 #   3. sqlite:///local.db - local fallback.
 # JawsDB exposes a mysql:// URL; SQLAlchemy needs an explicit driver, so we
 # rewrite it to mysql+pymysql://.
@@ -47,6 +47,13 @@ database_url = (
 )
 if database_url.startswith('mysql://'):
     database_url = database_url.replace('mysql://', 'mysql+pymysql://', 1)
+# Postgres (Neon / Render): pin the psycopg 3 driver explicitly. Plain
+# postgresql:// would pick whichever driver the installed SQLAlchemy prefers,
+# and postgres:// (older hosts) is not accepted by SQLAlchemy 2.x at all.
+for _pg_prefix in ('postgres://', 'postgresql://'):
+    if database_url.startswith(_pg_prefix):
+        database_url = 'postgresql+psycopg://' + database_url[len(_pg_prefix):]
+        break
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # MariaDB/MySQL closes idle connections server-side; pool_pre_ping validates
